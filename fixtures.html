@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fixtures | Kakuma & Kalobeyei Youth League</title>
+    <title>Fixtures | Kakuma Youth</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,9 +11,10 @@
 <header class="site-header">
     <div class="nav-wrap">
         <a class="brand" href="index.html">
-            <span class="brand-mark">⚽</span>
-            <span>KAKUMA & KALOBEYEI
-                <small>Youth Football League</small>
+            <img src="images/logo.jpg" alt="Kakuma Youth Crest" class="brand-logo">
+            <span>
+                KAKUMA YOUTH
+                <small>EST. 2028 · Football League</small>
             </span>
         </a>
 
@@ -30,170 +31,161 @@
 
 <main>
 
-<section class="page-banner">
-    <div class="container">
-        <div class="eyebrow">Match Schedule</div>
-        <h1>Upcoming Fixtures</h1>
-        <p>
-            Check who is playing, when and where.
-            Stay connected with every match.
-        </p>
-    </div>
-</section>
+    <section class="page-banner">
+        <div class="container">
+            <div class="eyebrow">Match Schedule</div>
+            <h1>Fixtures</h1>
+            <p>Upcoming matches synced automatically from the league spreadsheet.</p>
+        </div>
+    </section>
 
-<section class="section container">
-
-    <!-- Dynamic fixtures from Google Sheets render here -->
-    <div id="dynamic-fixtures" class="grid-2" style="margin-bottom: 24px;"></div>
-
-    <!-- Fallback / static schedule card -->
-    <div class="card">
-
-        <h3>Match Week 1</h3>
-
-        <div class="match">
+    <section class="section container">
+        <div class="section-head">
             <div>
-                <div class="team">Kalobeyei Stars</div>
-                <div class="match-meta">Home Team</div>
-            </div>
-
-            <span class="vs">VS</span>
-
-            <div>
-                <div class="team">Kakuma United</div>
-                <div class="match-meta">Away Team</div>
+                <span class="eyebrow">Upcoming Games</span>
+                <h2>Kakuma &amp; Kalobeyei Youth League Fixtures</h2>
+                <p id="fixtures-status" class="muted">Loading upcoming fixtures...</p>
             </div>
         </div>
 
-        <div class="match-meta">
-            Saturday · 10:00 AM · Kalobeyei Community Ground
-        </div>
-
-        <div class="match">
-            <div>
-                <div class="team">Young Lions</div>
-                <div class="match-meta">Home Team</div>
-            </div>
-
-            <span class="vs">VS</span>
-
-            <div>
-                <div class="team">Vijana FC</div>
-                <div class="match-meta">Away Team</div>
+        <div id="fixtures-list">
+            <div class="card">
+                <p class="muted">Loading fixtures...</p>
             </div>
         </div>
-
-        <div class="match-meta">
-            Saturday · 12:00 PM · Kakuma Pitch
-        </div>
-
-        <div class="match">
-            <div>
-                <div class="team">Peace Academy</div>
-                <div class="match-meta">Home Team</div>
-            </div>
-
-            <span class="vs">VS</span>
-
-            <div>
-                <div class="team">Desert Eagles</div>
-                <div class="match-meta">Away Team</div>
-            </div>
-        </div>
-
-        <div class="match-meta">
-            Saturday · 2:00 PM · Kalobeyei Community Ground
-        </div>
-
-    </div>
-
-</section>
+    </section>
 
 </main>
 
 <footer class="footer">
     <div class="container footer-inner">
-        <strong>Kakuma & Kalobeyei Youth League</strong>
+        <strong>Kakuma Youth · EST. 2028</strong>
         <span>Celebrating Youth Football.</span>
     </div>
 </footer>
 
 <script>
-const LEAGUE_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSobcUsqkNRXujQRQlS-DUkZ_4sap8W_Mi2VQuSDvoglwX34kLdLVMBTucB7lqICm97TrVAsFXgtqDu/pub?gid=1929089744&single=true&output=csv";
+const FIXTURES_CSV_URL = "PASTE_YOUR_FIXTURES_CSV_URL_HERE";
+const AUTO_REFRESH_MS = 60000;
 
-function parseCSV(text) {
-    const rows = [];
-    let row = [];
-    let cell = "";
+function parseCSVLine(line) {
+    const result = [];
+    let current = "";
     let inQuotes = false;
 
-    for (let i = 0; i < text.length; i++) {
-        const ch = text[i];
-        const next = text[i + 1];
-
-        if (ch === '"' && inQuotes && next === '"') {
-            cell += '"';
-            i++;
-        } else if (ch === '"') {
-            inQuotes = !inQuotes;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+                current += '"';
+                i++;
+            } else {
+                inQuotes = !inQuotes;
+            }
         } else if (ch === "," && !inQuotes) {
-            row.push(cell.trim());
-            cell = "";
-        } else if ((ch === "\n" || ch === "\r") && !inQuotes) {
-            if (ch === "\r" && next === "\n") i++;
-            row.push(cell.trim());
-            if (row.some((v) => v !== "")) rows.push(row);
-            row = [];
-            cell = "";
+            result.push(current.trim());
+            current = "";
         } else {
-            cell += ch;
+            current += ch;
         }
     }
-    if (cell.length > 0 || row.length > 0) {
-        row.push(cell.trim());
-        if (row.some((v) => v !== "")) rows.push(row);
-    }
-    return rows;
+    result.push(current.trim());
+    return result;
 }
 
-async function renderFixturesFromSheet() {
-    const target = document.getElementById("dynamic-fixtures");
-    if (!target) return;
+function getField(rowObj, names) {
+    for (const key of Object.keys(rowObj)) {
+        const cleanKey = key.trim().toLowerCase();
+        if (names.includes(cleanKey)) {
+            return rowObj[key];
+        }
+    }
+    return "";
+}
+
+async function loadFixtures() {
+    const list = document.getElementById("fixtures-list");
+    const status = document.getElementById("fixtures-status");
+
+    if (!FIXTURES_CSV_URL || FIXTURES_CSV_URL.startsWith("PASTE_")) {
+        status.textContent = "Paste your published Google Sheet CSV URL in fixtures.html to sync fixtures.";
+        return;
+    }
 
     try {
-        const res = await fetch(LEAGUE_CSV_URL);
-        const csvText = await res.text();
-        const rows = parseCSV(csvText);
+        const sep = FIXTURES_CSV_URL.includes("?") ? "&" : "?";
+        const response = await fetch(`${FIXTURES_CSV_URL}${sep}t=${Date.now()}`, {
+            cache: "no-store"
+        });
+        if (!response.ok) {
+            throw new Error("Could not fetch CSV");
+        }
 
-        const upcoming = rows.filter((r) =>
-            r.some((val) => val.toLowerCase() === "upcoming")
-        );
+        const csvText = await response.text();
+        const lines = csvText
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(Boolean);
 
-        if (!upcoming.length) return;
+        if (lines.length < 2) {
+            throw new Error("No fixture rows found");
+        }
 
-        target.innerHTML = upcoming.map((r) => {
-            const week = r[1] || "Match Week";
-            const day = r[2] || "";
-            const time = r[3] || "";
-            const venue = r[4] || "";
-            const home = r[5] || "Home Team";
-            const away = r[6] || "Away Team";
+        const headers = parseCSVLine(lines[0]);
+        const rows = lines.slice(1).map(line => {
+            const values = parseCSVLine(line);
+            const obj = {};
+            headers.forEach((h, idx) => {
+                obj[h] = values[idx] ?? "";
+            });
+            return obj;
+        }).filter(r => {
+            const home = getField(r, ["home team"]);
+            const away = getField(r, ["away team"]);
+            const st = getField(r, ["status"]).toLowerCase();
+            return home && away && st !== "completed" && st !== "full time" && st !== "ft";
+        });
 
-            return `
-                <div class="card">
-                    <span class="tag">${week}</span>
-                    <h3>${home} vs ${away}</h3>
-                    <p class="muted"><strong>When:</strong> ${day} ${time ? "• " + time : ""}</p>
-                    <p class="muted"><strong>Venue:</strong> ${venue}</p>
+        list.innerHTML = "";
+
+        if (rows.length === 0) {
+            list.innerHTML = '<div class="card"><p class="muted">No upcoming fixtures scheduled right now.</p></div>';
+            status.textContent = "Synced with Google Sheet · Updates automatically when the sheet changes.";
+            return;
+        }
+
+        rows.forEach(r => {
+            const week = getField(r, ["match week"]);
+            const date = getField(r, ["match date", "game date"]);
+            const time = getField(r, ["kickoff time", "game time"]);
+            const home = getField(r, ["home team"]);
+            const away = getField(r, ["away team"]);
+            const venue = getField(r, ["venue", "game location"]) || "Community Pitch";
+            const notes = getField(r, ["match notes"]);
+
+            const metaParts = [week, date, time, venue].filter(Boolean);
+            const card = document.createElement("div");
+            card.className = "match";
+            card.innerHTML = `
+                <div class="team">${home}</div>
+                <div>
+                    <div class="vs">VS</div>
+                    <div class="match-meta">${metaParts.join(" · ")}</div>
+                    ${notes ? `<div class="match-meta">${notes}</div>` : ""}
                 </div>
+                <div class="team" style="text-align: right;">${away}</div>
             `;
-        }).join("");
+            list.appendChild(card);
+        });
+
+        status.textContent = "Synced with Google Sheet · Updates automatically when the sheet changes.";
     } catch (err) {
-        console.error("Failed to load fixtures CSV:", err);
+        status.textContent = "Unable to load fixtures right now. Check that the sheet tab is published as CSV.";
     }
 }
 
-renderFixturesFromSheet();
+loadFixtures();
+setInterval(loadFixtures, AUTO_REFRESH_MS);
 </script>
 
 </body>
