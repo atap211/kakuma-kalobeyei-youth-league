@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Results | Kakuma & Kalobeyei Youth League</title>
+    <title>Results | Kakuma Youth</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,9 +11,10 @@
 <header class="site-header">
     <div class="nav-wrap">
         <a class="brand" href="index.html">
-            <span class="brand-mark">⚽</span>
-            <span>KAKUMA & KALOBEYEI
-                <small>Youth Football League</small>
+            <img src="images/logo.jpg" alt="Kakuma Youth Crest" class="brand-logo">
+            <span>
+                KAKUMA YOUTH
+                <small>EST. 2028 · Football League</small>
             </span>
         </a>
 
@@ -31,74 +31,166 @@
 
 <main>
 
-<section class="page-banner">
-    <div class="container">
-        <div class="eyebrow">Full Time</div>
-        <h1>Match Results</h1>
-        <p>Follow the latest scores from our youth teams.</p>
-    </div>
-</section>
+    <section class="page-banner">
+        <div class="container">
+            <div class="eyebrow">Final Scores</div>
+            <h1>Results</h1>
+            <p>Completed match scorelines synced automatically from the league spreadsheet.</p>
+        </div>
+    </section>
 
-<section class="section container">
-
-    <div class="card">
-
-        <h3>Recent Matches</h3>
-
-        <div class="match">
+    <section class="section container">
+        <div class="section-head">
             <div>
-                <div class="team">Kakuma United</div>
-                <div class="match-meta">Kakuma</div>
-            </div>
-
-            <span class="vs">2 – 1</span>
-
-            <div>
-                <div class="team">Young Lions</div>
-                <div class="match-meta">Kakuma</div>
+                <span class="eyebrow">Recent Matches</span>
+                <h2>Kakuma &amp; Kalobeyei Youth League Results</h2>
+                <p id="results-status" class="muted">Loading recent match results...</p>
             </div>
         </div>
 
-        <div class="match">
-            <div>
-                <div class="team">Vijana FC</div>
-                <div class="match-meta">Kalobeyei</div>
-            </div>
-
-            <span class="vs">0 – 0</span>
-
-            <div>
-                <div class="team">Peace Academy</div>
-                <div class="match-meta">Kalobeyei</div>
+        <div id="results-list">
+            <div class="card">
+                <p class="muted">Loading results...</p>
             </div>
         </div>
-
-        <div class="match">
-            <div>
-                <div class="team">Desert Eagles</div>
-                <div class="match-meta">Kakuma</div>
-            </div>
-
-            <span class="vs">1 – 3</span>
-
-            <div>
-                <div class="team">Kalobeyei Stars</div>
-                <div class="match-meta">Kalobeyei</div>
-            </div>
-        </div>
-
-    </div>
-
-</section>
+    </section>
 
 </main>
 
 <footer class="footer">
     <div class="container footer-inner">
-        <strong>Kakuma & Kalobeyei Youth League</strong>
-        <span>Every Match Matters.</span>
+        <strong>Kakuma Youth · EST. 2028</strong>
+        <span>Celebrating Youth Football.</span>
     </div>
 </footer>
+
+<script>
+const RESULTS_CSV_URL = "PASTE_YOUR_RESULTS_CSV_URL_HERE";
+const AUTO_REFRESH_MS = 60000;
+
+function parseCSVLine(line) {
+    const result = [];
+    let current = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+                current += '"';
+                i++;
+            } else {
+                inQuotes = !inQuotes;
+            }
+        } else if (ch === "," && !inQuotes) {
+            result.push(current.trim());
+            current = "";
+        } else {
+            current += ch;
+        }
+    }
+    result.push(current.trim());
+    return result;
+}
+
+function getField(rowObj, names) {
+    for (const key of Object.keys(rowObj)) {
+        const cleanKey = key.trim().toLowerCase();
+        if (names.includes(cleanKey)) {
+            return rowObj[key];
+        }
+    }
+    return "";
+}
+
+async function loadResults() {
+    const list = document.getElementById("results-list");
+    const status = document.getElementById("results-status");
+
+    if (!RESULTS_CSV_URL || RESULTS_CSV_URL.startsWith("PASTE_")) {
+        status.textContent = "Paste your published Google Sheet CSV URL in results.html to sync results.";
+        return;
+    }
+
+    try {
+        const sep = RESULTS_CSV_URL.includes("?") ? "&" : "?";
+        const response = await fetch(`${RESULTS_CSV_URL}${sep}t=${Date.now()}`, {
+            cache: "no-store"
+        });
+        if (!response.ok) {
+            throw new Error("Could not fetch CSV");
+        }
+
+        const csvText = await response.text();
+        const lines = csvText
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(Boolean);
+
+        if (lines.length < 2) {
+            throw new Error("No results rows found");
+        }
+
+        const headers = parseCSVLine(lines[0]);
+        const rows = lines.slice(1).map(line => {
+            const values = parseCSVLine(line);
+            const obj = {};
+            headers.forEach((h, idx) => {
+                obj[h] = values[idx] ?? "";
+            });
+            return obj;
+        }).filter(r => {
+            const home = getField(r, ["home team"]);
+            const away = getField(r, ["away team"]);
+            const hScore = getField(r, ["home score"]);
+            const aScore = getField(r, ["away score"]);
+            const st = getField(r, ["status"]).toLowerCase();
+            const isScore = hScore !== "" && aScore !== "" && !Number.isNaN(Number(hScore)) && !Number.isNaN(Number(aScore));
+            return home && away && (isScore || st === "completed" || st === "full time" || st === "ft");
+        });
+
+        list.innerHTML = "";
+
+        if (rows.length === 0) {
+            list.innerHTML = '<div class="card"><p class="muted">No completed results recorded yet.</p></div>';
+            status.textContent = "Synced with Google Sheet · Updates automatically when the sheet changes.";
+            return;
+        }
+
+        rows.forEach(r => {
+            const week = getField(r, ["match week"]);
+            const date = getField(r, ["match date", "game date"]);
+            const home = getField(r, ["home team"]);
+            const away = getField(r, ["away team"]);
+            const hScore = getField(r, ["home score"]);
+            const aScore = getField(r, ["away score"]);
+            const venue = getField(r, ["venue", "game location"]) || "Community Pitch";
+            const outcome = getField(r, ["outcome", "result"]);
+
+            const scoreline = (hScore !== "" && aScore !== "") ? `${hScore} - ${aScore}` : "FT";
+            const metaParts = [week, date, venue, outcome].filter(Boolean);
+            const card = document.createElement("div");
+            card.className = "match";
+            card.innerHTML = `
+                <div class="team">${home}</div>
+                <div>
+                    <div class="vs">${scoreline}</div>
+                    <div class="match-meta">${metaParts.join(" · ")}</div>
+                </div>
+                <div class="team" style="text-align: right;">${away}</div>
+            `;
+            list.appendChild(card);
+        });
+
+        status.textContent = "Synced with Google Sheet · Updates automatically when the sheet changes.";
+    } catch (err) {
+        status.textContent = "Unable to load results right now. Check that the sheet tab is published as CSV.";
+    }
+}
+
+loadResults();
+setInterval(loadResults, AUTO_REFRESH_MS);
+</script>
 
 </body>
 </html>
