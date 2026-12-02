@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fixtures | Kakuma & Kalobeyei Youth League</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="site-header">
+    <div class="nav-wrap">
+        <a class="brand" href="index.html">
+            <span class="brand-mark">⚽</span>
+            <span>KAKUMA & KALOBEYEI
+                <small>Youth Football League</small>
+            </span>
+        </a>
+
+        <nav>
+            <a href="index.html">Home</a>
+            <a href="fixtures.html" class="active">Fixtures</a>
+            <a href="results.html">Results</a>
+            <a href="table.html">League Table</a>
+            <a href="media.html">Media</a>
+            <a href="support.html">Support Us</a>
+        </nav>
+    </div>
+</header>
+
+<main>
+
+<section class="page-banner">
+    <div class="container">
+        <div class="eyebrow">Match Schedule</div>
+        <h1>Upcoming Fixtures</h1>
+        <p>
+            Check who is playing, when and where.
+            Stay connected with every match.
+        </p>
+    </div>
+</section>
+
+<section class="section container">
+
+    <!-- Dynamic fixtures from Google Sheets render here -->
+    <div id="dynamic-fixtures" class="grid-2" style="margin-bottom: 24px;"></div>
+
+    <!-- Fallback / static schedule card -->
+    <div class="card">
+
+        <h3>Match Week 1</h3>
+
+        <div class="match">
+            <div>
+                <div class="team">Kalobeyei Stars</div>
+                <div class="match-meta">Home Team</div>
+            </div>
+
+            <span class="vs">VS</span>
+
+            <div>
+                <div class="team">Kakuma United</div>
+                <div class="match-meta">Away Team</div>
+            </div>
+        </div>
+
+        <div class="match-meta">
+            Saturday · 10:00 AM · Kalobeyei Community Ground
+        </div>
+
+        <div class="match">
+            <div>
+                <div class="team">Young Lions</div>
+                <div class="match-meta">Home Team</div>
+            </div>
+
+            <span class="vs">VS</span>
+
+            <div>
+                <div class="team">Vijana FC</div>
+                <div class="match-meta">Away Team</div>
+            </div>
+        </div>
+
+        <div class="match-meta">
+            Saturday · 12:00 PM · Kakuma Pitch
+        </div>
+
+        <div class="match">
+            <div>
+                <div class="team">Peace Academy</div>
+                <div class="match-meta">Home Team</div>
+            </div>
+
+            <span class="vs">VS</span>
+
+            <div>
+                <div class="team">Desert Eagles</div>
+                <div class="match-meta">Away Team</div>
+            </div>
+        </div>
+
+        <div class="match-meta">
+            Saturday · 2:00 PM · Kalobeyei Community Ground
+        </div>
+
+    </div>
+
+</section>
+
+</main>
+
+<footer class="footer">
+    <div class="container footer-inner">
+        <strong>Kakuma & Kalobeyei Youth League</strong>
+        <span>Celebrating Youth Football.</span>
+    </div>
+</footer>
+
+<script>
+const LEAGUE_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSobcUsqkNRXujQRQlS-DUkZ_4sap8W_Mi2VQuSDvoglwX34kLdLVMBTucB7lqICm97TrVAsFXgtqDu/pub?gid=1929089744&single=true&output=csv";
+
+function parseCSV(text) {
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (ch === '"' && inQuotes && next === '"') {
+            cell += '"';
+            i++;
+        } else if (ch === '"') {
+            inQuotes = !inQuotes;
+        } else if (ch === "," && !inQuotes) {
+            row.push(cell.trim());
+            cell = "";
+        } else if ((ch === "\n" || ch === "\r") && !inQuotes) {
+            if (ch === "\r" && next === "\n") i++;
+            row.push(cell.trim());
+            if (row.some((v) => v !== "")) rows.push(row);
+            row = [];
+            cell = "";
+        } else {
+            cell += ch;
+        }
+    }
+    if (cell.length > 0 || row.length > 0) {
+        row.push(cell.trim());
+        if (row.some((v) => v !== "")) rows.push(row);
+    }
+    return rows;
+}
+
+async function renderFixturesFromSheet() {
+    const target = document.getElementById("dynamic-fixtures");
+    if (!target) return;
+
+    try {
+        const res = await fetch(LEAGUE_CSV_URL);
+        const csvText = await res.text();
+        const rows = parseCSV(csvText);
+
+        const upcoming = rows.filter((r) =>
+            r.some((val) => val.toLowerCase() === "upcoming")
+        );
+
+        if (!upcoming.length) return;
+
+        target.innerHTML = upcoming.map((r) => {
+            const week = r[1] || "Match Week";
+            const day = r[2] || "";
+            const time = r[3] || "";
+            const venue = r[4] || "";
+            const home = r[5] || "Home Team";
+            const away = r[6] || "Away Team";
+
+            return `
+                <div class="card">
+                    <span class="tag">${week}</span>
+                    <h3>${home} vs ${away}</h3>
+                    <p class="muted"><strong>When:</strong> ${day} ${time ? "• " + time : ""}</p>
+                    <p class="muted"><strong>Venue:</strong> ${venue}</p>
+                </div>
+            `;
+        }).join("");
+    } catch (err) {
+        console.error("Failed to load fixtures CSV:", err);
+    }
+}
+
+renderFixturesFromSheet();
+</script>
+
+</body>
+</html>
