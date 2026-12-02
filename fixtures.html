@@ -65,8 +65,19 @@
 </footer>
 
 <script>
-const FIXTURES_CSV_URL = "PASTE_YOUR_FIXTURES_CSV_URL_HERE";
+const FIXTURES_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTsvisGLErVo-FpirsjI-MBUYtUGgi_c99CWU1oIXLsDMwCKcUpm3tgrHYCFUVmTWZ6hP3sKKxN9Td_/pub?gid=1798039933&single=true&output=csv";
 const AUTO_REFRESH_MS = 60000;
+
+function normalizeSheetCsvUrl(url) {
+    if (!url) return "";
+    if (url.includes("/pubhtml")) {
+        const cleaned = url.replace("/pubhtml", "/pub");
+        return cleaned.includes("output=csv")
+            ? cleaned
+            : `${cleaned}${cleaned.includes("?") ? "&" : "?"}output=csv`;
+    }
+    return url;
+}
 
 function parseCSVLine(line) {
     const result = [];
@@ -93,6 +104,17 @@ function parseCSVLine(line) {
     return result;
 }
 
+function findHeaderRowIndex(parsedLines, requiredHeaders) {
+    for (let i = 0; i < parsedLines.length; i++) {
+        const lowerCells = parsedLines[i].map(c => c.trim().toLowerCase());
+        const matches = requiredHeaders.filter(h => lowerCells.includes(h));
+        if (matches.length >= 2) {
+            return i;
+        }
+    }
+    return 0;
+}
+
 function getField(rowObj, names) {
     for (const key of Object.keys(rowObj)) {
         const cleanKey = key.trim().toLowerCase();
@@ -106,15 +128,16 @@ function getField(rowObj, names) {
 async function loadFixtures() {
     const list = document.getElementById("fixtures-list");
     const status = document.getElementById("fixtures-status");
+    const targetUrl = normalizeSheetCsvUrl(FIXTURES_CSV_URL);
 
-    if (!FIXTURES_CSV_URL || FIXTURES_CSV_URL.startsWith("PASTE_")) {
-        status.textContent = "Paste your published Google Sheet CSV URL in fixtures.html to sync fixtures.";
+    if (!targetUrl) {
+        status.textContent = "Add your published Google Sheet CSV URL in fixtures.html to sync fixtures.";
         return;
     }
 
     try {
-        const sep = FIXTURES_CSV_URL.includes("?") ? "&" : "?";
-        const response = await fetch(`${FIXTURES_CSV_URL}${sep}t=${Date.now()}`, {
+        const sep = targetUrl.includes("?") ? "&" : "?";
+        const response = await fetch(`${targetUrl}${sep}t=${Date.now()}`, {
             cache: "no-store"
         });
         if (!response.ok) {
@@ -122,28 +145,31 @@ async function loadFixtures() {
         }
 
         const csvText = await response.text();
-        const lines = csvText
+        const rawLines = csvText
             .split(/\r?\n/)
             .map(l => l.trim())
             .filter(Boolean);
 
-        if (lines.length < 2) {
+        if (rawLines.length < 2) {
             throw new Error("No fixture rows found");
         }
 
-        const headers = parseCSVLine(lines[0]);
-        const rows = lines.slice(1).map(line => {
-            const values = parseCSVLine(line);
+        const parsedLines = rawLines.map(parseCSVLine);
+        const headerIdx = findHeaderRowIndex(parsedLines, ["home team", "away team", "match id"]);
+        const headers = parsedLines[headerIdx];
+
+        const rows = parsedLines.slice(headerIdx + 1).map(values => {
             const obj = {};
             headers.forEach((h, idx) => {
-                obj[h] = values[idx] ?? "";
+                if (h) obj[h] = values[idx] ?? "";
             });
             return obj;
         }).filter(r => {
             const home = getField(r, ["home team"]);
             const away = getField(r, ["away team"]);
             const st = getField(r, ["status"]).toLowerCase();
-            return home && away && st !== "completed" && st !== "full time" && st !== "ft";
+            return home && away && home.toLowerCase() !== "home team" &&
+                st !== "completed" && st !== "full time" && st !== "ft";
         });
 
         list.innerHTML = "";
@@ -180,7 +206,7 @@ async function loadFixtures() {
 
         status.textContent = "Synced with Google Sheet · Updates automatically when the sheet changes.";
     } catch (err) {
-        status.textContent = "Unable to load fixtures right now. Check that the sheet tab is published as CSV.";
+        status.textContent = "Unable to load fixtures right now. Check that the sheet tab is published.";
     }
 }
 
