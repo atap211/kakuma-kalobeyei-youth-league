@@ -65,8 +65,19 @@
 </footer>
 
 <script>
-const RESULTS_CSV_URL = "PASTE_YOUR_RESULTS_CSV_URL_HERE";
+const RESULTS_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTsvisGLErVo-FpirsjI-MBUYtUGgi_c99CWU1oIXLsDMwCKcUpm3tgrHYCFUVmTWZ6hP3sKKxN9Td_/pub?gid=676906250&single=true&output=csv";
 const AUTO_REFRESH_MS = 60000;
+
+function normalizeSheetCsvUrl(url) {
+    if (!url) return "";
+    if (url.includes("/pubhtml")) {
+        const cleaned = url.replace("/pubhtml", "/pub");
+        return cleaned.includes("output=csv")
+            ? cleaned
+            : `${cleaned}${cleaned.includes("?") ? "&" : "?"}output=csv`;
+    }
+    return url;
+}
 
 function parseCSVLine(line) {
     const result = [];
@@ -93,6 +104,17 @@ function parseCSVLine(line) {
     return result;
 }
 
+function findHeaderRowIndex(parsedLines, requiredHeaders) {
+    for (let i = 0; i < parsedLines.length; i++) {
+        const lowerCells = parsedLines[i].map(c => c.trim().toLowerCase());
+        const matches = requiredHeaders.filter(h => lowerCells.includes(h));
+        if (matches.length >= 2) {
+            return i;
+        }
+    }
+    return 0;
+}
+
 function getField(rowObj, names) {
     for (const key of Object.keys(rowObj)) {
         const cleanKey = key.trim().toLowerCase();
@@ -106,15 +128,16 @@ function getField(rowObj, names) {
 async function loadResults() {
     const list = document.getElementById("results-list");
     const status = document.getElementById("results-status");
+    const targetUrl = normalizeSheetCsvUrl(RESULTS_CSV_URL);
 
-    if (!RESULTS_CSV_URL || RESULTS_CSV_URL.startsWith("PASTE_")) {
-        status.textContent = "Paste your published Google Sheet CSV URL in results.html to sync results.";
+    if (!targetUrl) {
+        status.textContent = "Add your published Google Sheet CSV URL in results.html to sync results.";
         return;
     }
 
     try {
-        const sep = RESULTS_CSV_URL.includes("?") ? "&" : "?";
-        const response = await fetch(`${RESULTS_CSV_URL}${sep}t=${Date.now()}`, {
+        const sep = targetUrl.includes("?") ? "&" : "?";
+        const response = await fetch(`${targetUrl}${sep}t=${Date.now()}`, {
             cache: "no-store"
         });
         if (!response.ok) {
@@ -122,21 +145,23 @@ async function loadResults() {
         }
 
         const csvText = await response.text();
-        const lines = csvText
+        const rawLines = csvText
             .split(/\r?\n/)
             .map(l => l.trim())
             .filter(Boolean);
 
-        if (lines.length < 2) {
+        if (rawLines.length < 2) {
             throw new Error("No results rows found");
         }
 
-        const headers = parseCSVLine(lines[0]);
-        const rows = lines.slice(1).map(line => {
-            const values = parseCSVLine(line);
+        const parsedLines = rawLines.map(parseCSVLine);
+        const headerIdx = findHeaderRowIndex(parsedLines, ["home team", "away team", "home score", "away score"]);
+        const headers = parsedLines[headerIdx];
+
+        const rows = parsedLines.slice(headerIdx + 1).map(values => {
             const obj = {};
             headers.forEach((h, idx) => {
-                obj[h] = values[idx] ?? "";
+                if (h) obj[h] = values[idx] ?? "";
             });
             return obj;
         }).filter(r => {
@@ -146,7 +171,8 @@ async function loadResults() {
             const aScore = getField(r, ["away score"]);
             const st = getField(r, ["status"]).toLowerCase();
             const isScore = hScore !== "" && aScore !== "" && !Number.isNaN(Number(hScore)) && !Number.isNaN(Number(aScore));
-            return home && away && (isScore || st === "completed" || st === "full time" || st === "ft");
+            return home && away && home.toLowerCase() !== "home team" &&
+                (isScore || st === "completed" || st === "full time" || st === "ft");
         });
 
         list.innerHTML = "";
@@ -184,7 +210,7 @@ async function loadResults() {
 
         status.textContent = "Synced with Google Sheet · Updates automatically when the sheet changes.";
     } catch (err) {
-        status.textContent = "Unable to load results right now. Check that the sheet tab is published as CSV.";
+        status.textContent = "Unable to load results right now. Check that the sheet tab is published.";
     }
 }
 
