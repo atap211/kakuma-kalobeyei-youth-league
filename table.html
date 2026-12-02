@@ -84,8 +84,21 @@
 </footer>
 
 <script>
-const SHEET_CSV_URL = "PASTE_YOUR_PUBLISHED_CSV_URL_HERE";
+const STANDINGS_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTsvisGLErVo-FpirsjI-MBUYtUGgi_c99CWU1oIXLsDMwCKcUpm3tgrHYCFUVmTWZ6hP3sKKxN9Td_/pub?gid=681792932&single=true&output=csv";
 const AUTO_REFRESH_MS = 60000;
+const AUTO_RECALCULATE_STATS = true;
+const AUTO_SORT_TABLE = true;
+
+function normalizeSheetCsvUrl(url) {
+    if (!url) return "";
+    if (url.includes("/pubhtml")) {
+        const cleaned = url.replace("/pubhtml", "/pub");
+        return cleaned.includes("output=csv")
+            ? cleaned
+            : `${cleaned}${cleaned.includes("?") ? "&" : "?"}output=csv`;
+    }
+    return url;
+}
 
 function parseCSVLine(line) {
     const result = [];
@@ -112,6 +125,17 @@ function parseCSVLine(line) {
     return result;
 }
 
+function findHeaderRowIndex(parsedLines, requiredHeaders) {
+    for (let i = 0; i < parsedLines.length; i++) {
+        const lowerCells = parsedLines[i].map(c => c.trim().toLowerCase());
+        const matches = requiredHeaders.filter(h => lowerCells.includes(h));
+        if (matches.length >= 2) {
+            return i;
+        }
+    }
+    return 0;
+}
+
 function getField(rowObj, names) {
     for (const key of Object.keys(rowObj)) {
         const cleanKey = key.trim().toLowerCase();
@@ -122,18 +146,31 @@ function getField(rowObj, names) {
     return "";
 }
 
+function toNumOrNull(val) {
+    if (val === undefined || val === null || String(val).trim() === "") return null;
+    const n = Number(String(val).replace(/,/g, "").trim());
+    return Number.isNaN(n) ? null : n;
+}
+
+function formatGD(gd) {
+    if (gd === null || gd === undefined || Number.isNaN(Number(gd))) return "";
+    const num = Number(gd);
+    return num > 0 ? `+${num}` : String(num);
+}
+
 async function loadStandings() {
     const tbody = document.getElementById("standings-body");
     const status = document.getElementById("table-status");
+    const targetUrl = normalizeSheetCsvUrl(STANDINGS_CSV_URL);
 
-    if (!SHEET_CSV_URL || SHEET_CSV_URL.startsWith("PASTE_")) {
-        status.textContent = "Paste your published Google Sheet CSV URL in table.html to sync standings.";
+    if (!targetUrl) {
+        status.textContent = "Add your published Google Sheet CSV URL in table.html to sync standings.";
         return;
     }
 
     try {
-        const sep = SHEET_CSV_URL.includes("?") ? "&" : "?";
-        const response = await fetch(`${SHEET_CSV_URL}${sep}t=${Date.now()}`, {
+        const sep = targetUrl.includes("?") ? "&" : "?";
+        const response = await fetch(`${targetUrl}${sep}t=${Date.now()}`, {
             cache: "no-store"
         });
         if (!response.ok) {
@@ -141,60 +178,115 @@ async function loadStandings() {
         }
 
         const csvText = await response.text();
-        const lines = csvText
+        const rawLines = csvText
             .split(/\r?\n/)
             .map(l => l.trim())
             .filter(Boolean);
 
-        if (lines.length < 2) {
+        if (rawLines.length < 2) {
             throw new Error("No standings rows found");
         }
 
-        const headers = parseCSVLine(lines[0]);
-        const rows = lines.slice(1).map(line => {
-            const values = parseCSVLine(line);
+        const parsedLines = rawLines.map(parseCSVLine);
+        const headerIdx = findHeaderRowIndex(parsedLines, ["team", "pos", "position", "pts", "points"]);
+        const headers = parsedLines[headerIdx];
+
+        let rows = parsedLines.slice(headerIdx + 1).map((values, idx) => {
             const obj = {};
-            headers.forEach((h, idx) => {
-                obj[h] = values[idx] ?? "";
+            headers.forEach((h, colIdx) => {
+                if (h) obj[h] = values[colIdx] ?? "";
             });
-            return obj;
-        }).filter(r => getField(r, ["team"]).length > 0);
+
+            const rawPos = toNumOrNull(getField(obj, ["pos", "position"]));
+            const team = getField(obj, ["team"]);
+            const community = getField(obj, ["community"]) || "Unspecified";
+            const wNum = toNumOrNull(getField(obj, ["w"]));
+            const dNum = toNumOrNull(getField(obj, ["d"]));
+            const lNum = toNumOrNull(getField(obj, ["l"]));
+            const gfNum = toNumOrNull(getField(obj, ["gf"]));
+            const gaNum = toNumOrNull(getField(obj, ["ga"]));
+
+            let mpVal = getField(obj, ["mp"]);
+            let gdVal = getField(obj, ["gd"]);
+            let ptsVal = getField(obj, ["pts", "points"]);
+
+            if (AUTO_RECALCULATE_STATS) {
+                if (wNum !== null && dNum !== null && lNum !== null) {
+                    mpVal = wNum + dNum + lNum;
+                    ptsVal = (wNum * 3) + dNum;
+                }
+                if (gfNum !== null && gaNum !== null) {
+                    gdVal = gfNum - gaNum;
+                }
+            }
+
+            return {
+                _origIndex: idx,
+                pos: rawPos ?? (idx + 1),
+                team,
+                community,
+                mp: mpVal,
+                w: wNum !== null ? wNum : getField(obj, ["w"]),
+                d: dNum !== null ? dNum : getField(obj, ["d"]),
+                l: lNum !== null ? lNum : getField(obj, ["l"]),
+                gf: gfNum !== null ? gfNum : getField(obj, ["gf"]),
+                ga: gaNum !== null ? gaNum : getField(obj, ["ga"]),
+                gdNum: toNumOrNull(gdVal),
+                gdDisplay: toNumOrNull(gdVal) !== null ? formatGD(toNumOrNull(gdVal)) : gdVal,
+                ptsNum: toNumOrNull(ptsVal),
+                ptsDisplay: ptsVal,
+                gfNum: gfNum ?? -Infinity
+            };
+        }).filter(r => {
+            const t = (r.team || "").toLowerCase();
+            return t && t !== "team" && t !== "standings";
+        });
+
+        if (AUTO_SORT_TABLE && rows.length > 1) {
+            rows.sort((a, b) => {
+                const ptsA = a.ptsNum ?? -Infinity;
+                const ptsB = b.ptsNum ?? -Infinity;
+                if (ptsB !== ptsA) return ptsB - ptsA;
+
+                const gdA = a.gdNum ?? -Infinity;
+                const gdB = b.gdNum ?? -Infinity;
+                if (gdB !== gdA) return gdB - gdA;
+
+                if (b.gfNum !== a.gfNum) return b.gfNum - a.gfNum;
+                return a._origIndex - b._origIndex;
+            });
+            rows = rows.map((r, i) => ({ ...r, pos: i + 1 }));
+        }
 
         tbody.innerHTML = "";
 
-        rows.forEach((r, index) => {
-            const pos = getField(r, ["pos", "position"]) || (index + 1);
-            const team = getField(r, ["team"]);
-            const community = getField(r, ["community"]) || "Unspecified";
-            const mp = getField(r, ["mp"]);
-            const w = getField(r, ["w"]);
-            const d = getField(r, ["d"]);
-            const l = getField(r, ["l"]);
-            const gf = getField(r, ["gf"]);
-            const ga = getField(r, ["ga"]);
-            const gd = getField(r, ["gd"]);
-            const pts = getField(r, ["pts", "points"]);
+        if (rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="11">No standings rows found in sheet.</td></tr>';
+            status.textContent = "Synced with Google Sheet · Updates automatically when the sheet changes.";
+            return;
+        }
 
+        rows.forEach(r => {
             const tr = document.createElement("tr");
             tr.innerHTML = `
-                <td>${pos}</td>
-                <td class="team-name">${team}</td>
-                <td>${community}</td>
-                <td>${mp}</td>
-                <td>${w}</td>
-                <td>${d}</td>
-                <td>${l}</td>
-                <td>${gf}</td>
-                <td>${ga}</td>
-                <td>${gd}</td>
-                <td class="points">${pts}</td>
+                <td>${r.pos}</td>
+                <td class="team-name">${r.team}</td>
+                <td>${r.community}</td>
+                <td>${r.mp}</td>
+                <td>${r.w}</td>
+                <td>${r.d}</td>
+                <td>${r.l}</td>
+                <td>${r.gf}</td>
+                <td>${r.ga}</td>
+                <td>${r.gdDisplay}</td>
+                <td class="points">${r.ptsDisplay}</td>
             `;
             tbody.appendChild(tr);
         });
 
-        status.textContent = "Synced with Google Sheet · Updates automatically when the sheet changes.";
+        status.textContent = "Synced with Google Sheet · Auto-calculated & synced.";
     } catch (err) {
-        status.textContent = "Unable to load sheet data right now. Check that the sheet tab is published as CSV.";
+        status.textContent = "Unable to load sheet data right now. Check that the sheet tab is published.";
     }
 }
 
