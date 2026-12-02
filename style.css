@@ -448,6 +448,13 @@ tbody tr:hover {
     object-fit: cover;
 }
 
+.poster-card img {
+    height: auto;
+    max-height: 460px;
+    object-fit: contain;
+    background: var(--primary);
+}
+
 .media-card video,
 .media-card iframe {
     width: 100%;
