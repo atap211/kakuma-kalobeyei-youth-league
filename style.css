@@ -321,6 +321,14 @@ nav a.active {
     margin-bottom: 10px;
 }
 
+.card ul {
+    margin: 10px 0 14px 20px;
+}
+
+.card li {
+    margin-bottom: 6px;
+}
+
 .tag {
     display: inline-block;
     background: #e6f4ff;
@@ -465,7 +473,7 @@ tbody tr:hover {
 }
 
 /* ==========================================
-   SUPPORT PAGE
+   SUPPORT PAGE & FORMS
 ========================================== */
 
 .support-section {
@@ -489,10 +497,10 @@ tbody tr:hover {
 
 .donation-options {
     display: flex;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 15px;
     flex-wrap: wrap;
-    margin: 25px 0;
+    margin: 20px 0;
 }
 
 .donation-amount {
@@ -502,6 +510,99 @@ tbody tr:hover {
     padding: 12px 24px;
     border-radius: 7px;
     font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 15px;
+    transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.donation-amount:hover,
+.donation-amount.is-selected {
+    background: var(--secondary);
+    color: var(--white);
+    border-color: var(--secondary);
+}
+
+.contact-list {
+    margin: 18px 0 22px;
+    display: grid;
+    gap: 10px;
+}
+
+.contact-item {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding: 10px 14px;
+    background: var(--light);
+    border-left: 3px solid var(--secondary);
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+.contact-item strong {
+    min-width: 110px;
+    color: var(--primary);
+}
+
+.ky-form {
+    text-align: left;
+    margin-top: 20px;
+}
+
+.ky-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.ky-field {
+    margin-bottom: 16px;
+}
+
+.ky-field label {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--primary);
+    margin-bottom: 6px;
+}
+
+.ky-field input,
+.ky-field select,
+.ky-field textarea {
+    width: 100%;
+    padding: 11px 14px;
+    font-family: inherit;
+    font-size: 15px;
+    color: #1c2c3c;
+    background: var(--light);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+
+.ky-field input:focus,
+.ky-field select:focus,
+.ky-field textarea:focus {
+    outline: none;
+    background: var(--white);
+    border-color: var(--secondary);
+    box-shadow: 0 0 0 3px rgba(29, 112, 184, 0.16);
+}
+
+.ky-form button.btn {
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 15px;
+}
+
+.ky-form-status {
+    margin-top: 14px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--primary);
 }
 
 /* ==========================================
@@ -528,6 +629,71 @@ tbody tr:hover {
 
 .footer-inner span {
     color: #d6e7f7;
+}
+
+.ky-footer {
+    background-color: #0b3d6c;
+    color: #ffffff;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    padding: 2rem 1.25rem 1.25rem;
+    margin-top: 2rem;
+}
+
+.ky-footer__inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1.5rem;
+}
+
+.ky-footer__title {
+    font-weight: 700;
+    font-size: 1rem;
+    letter-spacing: 0.02em;
+}
+
+.ky-footer__tagline {
+    margin: 0.4rem 0 0;
+    max-width: 420px;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.ky-footer__nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+    align-items: center;
+}
+
+.ky-footer__nav a {
+    color: #ffffff;
+    text-decoration: none;
+    font-size: 0.92rem;
+    padding-bottom: 2px;
+    border-bottom: 1px solid transparent;
+}
+
+.ky-footer__nav a:hover,
+.ky-footer__nav a:focus-visible {
+    border-bottom-color: #ffffff;
+}
+
+.ky-footer__bottom {
+    max-width: 1120px;
+    margin: 1.5rem auto 0;
+    padding-top: 0.9rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.8);
 }
 
 /* ==========================================
@@ -607,9 +773,8 @@ tbody tr:hover {
         text-align: center;
     }
 
-    .footer-inner {
-        flex-direction: column;
-        text-align: center;
+    .ky-form-grid {
+        grid-template-columns: 1fr;
     }
 
     .support-box {
